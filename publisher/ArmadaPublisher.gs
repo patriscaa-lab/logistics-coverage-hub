@@ -42,18 +42,23 @@ function publishArmadaCatalog_() {
     ids.add(out[0]);
     return out;
   });
-  const dstBook = SpreadsheetApp.openById(dstId);
-  const tab = dstBook.getSheetByName('Armada Catalog') || dstBook.insertSheet('Armada Catalog');
-  if (tab.getLastColumn() > ARMADA_COLUMNS_.length && tab.getLastRow() > 0) throw new Error('Tab Armada Catalog tidak sesuai lebar schema.');
-  const output = [['ARMADA_CATALOG_V1',new Date().toISOString(),...Array(ARMADA_COLUMNS_.length-2).fill('')],
-    ARMADA_COLUMNS_,...records];
-  const writeRows = Math.max(output.length, tab.getLastRow());
-  while(output.length < writeRows)output.push(Array(ARMADA_COLUMNS_.length).fill(''));
-  if(tab.getMaxRows() < writeRows)tab.insertRowsAfter(tab.getMaxRows(),writeRows-tab.getMaxRows());
-  if(tab.getMaxColumns() < ARMADA_COLUMNS_.length)tab.insertColumnsAfter(tab.getMaxColumns(),ARMADA_COLUMNS_.length-tab.getMaxColumns());
-  tab.getRange(1,1,writeRows,ARMADA_COLUMNS_.length).setValues(output.map(row=>row.concat(Array(ARMADA_COLUMNS_.length-row.length).fill(''))));
+  const basicId=String(props.getProperty('OPS_BASIC_SPREADSHEET_ID')||'').trim();
+  if(basicId&&(basicId===srcId||basicId===dstId))throw new Error('OPS_BASIC_SPREADSHEET_ID harus terpisah.');
+  const targets=basicId?[dstId,basicId]:[dstId];
+  const updatedAt=new Date().toISOString();
+  targets.forEach(targetId=>{
+    const dstBook=SpreadsheetApp.openById(targetId);
+    const tab=dstBook.getSheetByName('Armada Catalog')||dstBook.insertSheet('Armada Catalog');
+    if(tab.getLastColumn()>ARMADA_COLUMNS_.length&&tab.getLastRow()>0)throw new Error('Lebar Armada Catalog tidak sesuai.');
+    const output=[['ARMADA_CATALOG_V1',updatedAt,...Array(ARMADA_COLUMNS_.length-2).fill('')],ARMADA_COLUMNS_,...records];
+    const writeRows=Math.max(output.length,tab.getLastRow());
+    while(output.length<writeRows)output.push(Array(ARMADA_COLUMNS_.length).fill(''));
+    if(tab.getMaxRows()<writeRows)tab.insertRowsAfter(tab.getMaxRows(),writeRows-tab.getMaxRows());
+    if(tab.getMaxColumns()<ARMADA_COLUMNS_.length)tab.insertColumnsAfter(tab.getMaxColumns(),ARMADA_COLUMNS_.length-tab.getMaxColumns());
+    tab.getRange(1,1,writeRows,ARMADA_COLUMNS_.length).setValues(output.map(row=>row.concat(Array(ARMADA_COLUMNS_.length-row.length).fill(''))));
+  });
   SpreadsheetApp.flush();
-  return {armada:records.length,updatedAt:output[0][1]};
+  return {armada:records.length,updatedAt,targets:targets.length};
 }
 
 /** Sinkronisasi katalog saja, tanpa menulis harga/rute. Jalankan sebagai owner. */
