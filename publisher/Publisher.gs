@@ -26,6 +26,7 @@ function syncOperationalSnapshot() {
     // Satu penulisan untuk payload beserta metadata. Pembaca memverifikasi digest untuk menolak pembacaan parsial.
     sheet.getRange(1,1,height,2).setValues(rows);
     SpreadsheetApp.flush();
+    const basicSync = publishBasicSnapshot_(hub);
     const armadaSync = publishArmadaCatalog_();
     return { syncedAt: hub.loadedAt, vendors: hub.summary.vendors, routes: hub.routes.length, armada: armadaSync.armada };
   } finally { lock.releaseLock(); }
