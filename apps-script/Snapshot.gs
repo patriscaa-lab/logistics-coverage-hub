@@ -1,6 +1,11 @@
 /** Web app Gmail membaca hanya proyeksi operasional yang dibagikan sebagai Viewer. */
 function loadHub_() {
-  const id = PropertiesService.getScriptProperties().getProperty('OPS_SPREADSHEET_ID');
+  const props=PropertiesService.getScriptProperties();
+  const email=authorize_();
+  const viewers=String(props.getProperty('RATE_VIEWER_EMAILS')||'').split(',').map(canonicalAccount_).filter(Boolean);
+  const permitted=viewers.includes(email);
+  // Non-rate users MUST read a different workbook. No fallback to the priced workbook.
+  const id=props.getProperty(permitted?'OPS_SPREADSHEET_ID':'OPS_BASIC_SPREADSHEET_ID');
   if (!id) throw new Error('Salinan operasional belum dikonfigurasi. Hubungi administrator.');
   let values;
   try {
