@@ -1,0 +1,118 @@
+<style>
+.armada-intro{margin:0 0 14px;color:#63748b;font-size:13px}
+.armada-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.armada-table-wrap{max-height:620px;overflow:auto;border:1px solid #e3ebf4;border-radius:9px}
+.armada-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.armada-table th{position:sticky;top:0;z-index:2;background:#eef4fb;padding:11px;text-align:left}
+.armada-table td{padding:12px 11px;vertical-align:top;border-top:1px solid #e3ebf4}
+.armada-table td:first-child{font-weight:600}
+.armada-table small{display:block;font-size:12px;color:#60748d;margin-top:4px}
+.armada-details{margin-top:6px;font-size:12px}.armada-details summary{cursor:pointer;color:#156bdd}
+.armada-details p{margin:6px 0;max-width:760px;line-height:1.5}
+.armada-pill{display:inline-block;border-radius:5px;padding:3px 7px;background:#eff4fc;color:#305279;font-size:11px}
+.armada-warning{color:#8a610d}.armada-ok{color:#176743}.armada-info{color:#50647c}
+.armada-results{margin-top:18px}
+.armada-result-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.armada-list{display:grid;gap:9px}.armada-option{border:1px solid #dce5ef;border-radius:9px;padding:12px;background:#fff}
+.armada-option strong{margin-right:9px}.armada-option p{margin:7px 0;color:#63748b;font-size:12px;line-height:1.5}
+@media(max-width:700px){.armada-table{min-width:760px}}
+</style>
+<script>
+(function(){
+'use strict';
+var catalog=[],updatedAt='';
+const $a=id=>document.getElementById(id);
+const txt=(tag,value,cls)=>{const n=document.createElement(tag);n.textContent=String(value==null?'':value);if(cls)n.className=cls;return n;};
+const fmt=(n,digits=2)=>n==null?'—':Number(n).toLocaleString('id-ID',{maximumFractionDigits:digits});
+const cm=(n)=>fmt(n*100,0)+' cm';
+function infoLine(parent,title,value){if(!value)return;const p=txt('p',title+': '+value);parent.append(p);}
+function renderGuide(){
+ const section=$a('armada');if(!section)return;
+ const panel=section.querySelector('.panel');if(!panel)return;panel.replaceChildren();
+ if(!catalog.length){panel.append(txt('p','Master Armada belum tersedia di salinan operasional. Jalankan sinkronisasi publisher.','empty'));return;}
+ const toolbar=txt('div',undefined,'armada-toolbar'),lead=txt('div'),head=txt('h2','Referensi Armada ('+catalog.length+')'),note=txt('p','Ukuran adalah referensi layanan/produk, bukan konfirmasi unit vendor. Verifikasi sebelum booking.','armada-intro');
+ lead.append(head,note);toolbar.append(lead);
+ const btn=txt('button','Buka Load Planner');btn.type='button';btn.addEventListener('click',()=>showView('planner'));toolbar.append(btn);panel.append(toolbar);
+ const wrap=txt('div',undefined,'armada-table-wrap'),table=txt('table',undefined,'armada-table'),thead=txt('thead'),hr=txt('tr');
+ ['Armada','Karoseri','P × L × T','Volume geometris','Payload referensi','Verifikasi & detail'].forEach(s=>hr.append(txt('th',s)));
+ thead.append(hr);table.append(thead);
+ const body=txt('tbody');catalog.forEach(a=>{
+  const tr=txt('tr'),name=txt('td'),code=txt('small',a.code);
+  name.append(txt('span',a.name),code);tr.append(name);
+  tr.append(txt('td',a.body),txt('td',fmt(a.lengthM,3)+' × '+fmt(a.widthM,3)+' × '+fmt(a.heightM,3)+' m'),
+            txt('td',fmt(a.volumeM3)+' m³'),txt('td',fmt(a.payloadMinKg,0)+'–'+fmt(a.payloadMaxKg,0)+' kg'));
+  const detailCell=txt('td'),pill=txt('span',a.verification,'armada-pill');detailCell.append(pill);
+  const details=txt('details',undefined,'armada-details'),summary=txt('summary','Lihat spesifikasi');
+  details.append(summary);infoLine(details,'Basis ukuran',a.dimensionBasis);infoLine(details,'Pintu',a.doorWidthM!=null&&a.doorHeightM!=null?fmt(a.doorWidthM,3)+' × '+fmt(a.doorHeightM,3)+' m':'Belum terukur');
+  infoLine(details,'Akses muat',a.loadingAccess);infoLine(details,'Material',a.materialExamples);infoLine(details,'Handling',a.handling);infoLine(details,'Stacking',a.stacking);infoLine(details,'Batasan',a.limitations);infoLine(details,'Catatan',a.planningNote);
+  if(a.sourceUrl){const l=txt('a','Sumber: '+a.source);l.href=a.sourceUrl;l.rel='noopener noreferrer';l.target='_blank';details.append(l);}
+  detailCell.append(details);tr.append(detailCell);body.append(tr);
+ });table.append(body);wrap.append(table);panel.append(wrap);
+ const foot=txt('p','Sumber sinkronisasi: Master Armada. Pembaruan terakhir: '+(updatedAt?new Date(updatedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}):'—')+' WIB.','note');panel.append(foot);
+}
+function placements(item,space,canStack){
+ const [p,l,t]=item;const perms=[[p,l,t],[p,t,l],[l,p,t],[l,t,p],[t,p,l],[t,l,p]];
+ let best=0,doorPass=false;
+ for(const d of perms){
+   if(d[0]>space.lengthM||d[1]>space.widthM||d[2]>space.heightM)continue;
+   if(space.doorWidthM!=null&&space.doorHeightM!=null && (d[1]>space.doorWidthM||d[2]>space.doorHeightM))continue;
+   doorPass=true;
+   const count=Math.floor(space.lengthM/d[0])*Math.floor(space.widthM/d[1])*(canStack?Math.floor(space.heightM/d[2]):1);
+   best=Math.max(best,count);
+ }
+ return {count:best,doorPass};
+}
+function check(a,dim,calc,stack){
+ const result=placements(dim,a,stack);
+ if(!result.doorPass)return {order:3,label:'Dimensi/pintu tidak memadai',reason:'Pemeriksaan orientasi P×L×T dan bukaan yang tersedia tidak lolos.'};
+ if(result.count<calc.qty)return {order:3,label:'Tidak cukup (susunan sederhana)',reason:'Kapasitas susun ortogonal '+result.count+' unit dari '+calc.qty+' unit; penataan nyata perlu pemeriksaan.'};
+ if(calc.totalWeight===null)return {order:2,label:'Perlu data berat',reason:'Dimensi memungkinkan secara teoritis, tetapi payload tidak bisa dinilai tanpa berat/unit.'};
+ if(calc.totalWeight>a.payloadMaxKg)return {order:3,label:'Melebihi payload referensi',reason:fmt(calc.totalWeight,0)+' kg > '+fmt(a.payloadMaxKg,0)+' kg.'};
+ return {order:1,label:'Kandidat awal — cek unit vendor',reason:(calc.totalWeight>a.payloadMinKg?'Kapasitas antar unit bervariasi; ':'')+'Susunan geometris teoritis hingga '+result.count+' unit. '+(a.doorWidthM===null?'Bukaan pintu belum terukur. ':'')+(stack?'Stacking harus diverifikasi. ':'')+'Bukan jaminan muat/izin angkut.'};
+}
+function renderPlanner(e){
+ e.preventDefault();const out=$a('loadResult');out.replaceChildren();
+ try{
+  const name=$a('cargoName').value||'Barang';
+  const dims=[$a('cargoLength').value,$a('cargoWidth').value,$a('cargoHeight').value].map(Number);
+  const qty=Number($a('cargoQty').value),weight=$a('cargoWeight').value,stack=$a('cargoStack').value==='yes';
+  const r=calculateLoad({length:dims[0],width:dims[1],height:dims[2],qty,weight});
+  out.append(txt('h2',name),txt('p',qty+' unit · '+fmt(r.totalVolume,3)+' m³ total · '+(r.totalWeight===null?'berat belum diisi':fmt(r.totalWeight,0)+' kg total')));
+  const notice=txt('p','Hasil hanya penyaringan awal satu jenis barang, satu orientasi per susunan. Cek payload legal, ukuran riil, akses, kemasan, distribusi beban dan vendor.','note');out.append(notice);
+  if(!catalog.length){out.append(txt('p','Katalog armada belum tersinkron. Hasil kapasitas kendaraan belum tersedia.','armada-warning'));return;}
+  const dim=dims.map(n=>n/100);
+  const ranked=catalog.map(a=>({a,status:check(a,dim,r,stack)})).sort((x,y)=>x.status.order-y.status.order||x.a.volumeM3-y.a.volumeM3);
+  const shortlist=ranked.filter(x=>x.status.order<3);
+  if(!shortlist.length)out.append(txt('p','Belum ada kandidat sesuai referensi untuk input ini. Jangan langsung menyimpulkan tidak ada armada yang mampu; pertimbangkan pembagian muatan.','armada-warning'));
+  const list=txt('div',undefined,'armada-list');(shortlist.length?shortlist.slice(0,6):ranked.slice(0,5)).forEach(x=>{
+    const box=txt('article',undefined,'armada-option'),head=txt('div',undefined,'armada-result-head');
+    head.append(txt('strong',x.a.name),txt('span',x.status.label,x.status.order===1?'armada-ok':'armada-warning'));box.append(head);
+    box.append(txt('p','Bak/ruang referensi '+fmt(x.a.lengthM,2)+'×'+fmt(x.a.widthM,2)+'×'+fmt(x.a.heightM,2)+' m · payload '+fmt(x.a.payloadMinKg,0)+'–'+fmt(x.a.payloadMaxKg,0)+' kg.'));
+    box.append(txt('p',x.status.reason));box.append(txt('small','Status data: '+x.a.verification+' · '+x.a.dimensionBasis));list.append(box);
+  });out.append(list);
+  const omitted=ranked.length-(shortlist.length?Math.min(6,shortlist.length):Math.min(5,ranked.length));
+  if(omitted>0){const detail=txt('details',undefined,'armada-details');detail.append(txt('summary','Lihat '+omitted+' armada lain'));ranked.slice(shortlist.length?6:5).forEach(x=>detail.append(txt('p',x.a.name+' — '+x.status.label)));out.append(detail);}
+  const link=txt('button','Cari Vendor Berdasarkan Rute');link.type='button';link.className='primary';link.style.marginTop='14px';link.addEventListener('click',()=>showView('routes'));out.append(link);
+ }catch(err){out.append(txt('p',err&&err.message||'Input tidak valid.','error'));}
+}
+async function loadCatalog(){
+ try{
+   const data=await new Promise((ok,fail)=>{
+     if(!window.google||!google.script||!google.script.run)throw new Error('Buka aplikasi melalui Apps Script.');
+     google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getArmadaCatalog();
+   });
+   catalog=data&&data.available&&Array.isArray(data.items)?data.items:[];
+   updatedAt=data&&data.updatedAt||'';
+   renderGuide();
+ }catch(err){catalog=[];renderGuide();}
+}
+function init(){
+  const form=$a('loadForm');
+  if(form)form.onsubmit=renderPlanner;
+  const refresh=$a('refresh');if(refresh)refresh.addEventListener('click',loadCatalog);
+  loadCatalog();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
+else init();
+})();
+</script>
